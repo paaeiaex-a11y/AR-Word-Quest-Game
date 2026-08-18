@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Word Quest — 2D English Vocabulary Adventure</title>
+  <meta name="description" content="เกมผจญภัย 2D ฝึกคำศัพท์ภาษาอังกฤษ เก็บคริสตัลคำศัพท์ ตอบคำถาม และผ่านด่าน" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&family=Mali:wght@600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    * {
+      box-sizing: border-box;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0f172a;
+      font-family: 'Prompt', sans-serif;
+      color: #f8fafc;
+    }
+    .font-mali {
+      font-family: 'Mali', cursive;
+    }
+    /* Stage Container */
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at center, #1e1b4b 0%, #0f172a 100%);
+    }
+    canvas {
+      display: block;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      background-color: #1e293b;
+      border-radius: 12px;
+      max-width: 100%;
+      max-height: 100%;
+    }
+    /* KBD Styling */
+    .kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1;
+      color: #38bdf8;
+      background-color: #1e293b;
+      border: 1px solid #0284c7;
+      border-radius: 6px;
+      box-shadow: inset 0 -2px 0 #0284c7;
+    }
+    /* Custom Scrollbar for review modal */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #38bdf8;
+      border-radius: 8px;
+    }
+    /* Pulsing animations */
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.8)); transform: scale(1); }
+      50% { filter: drop-shadow(0 0 22px rgba(236, 72, 153, 0.9)); transform: scale(1.03); }
+    }
+    .animate-glow {
+      animation: pulseGlow 2.5s infinite ease-in-out;
+    }
+    /* Toast Pop animation */
+    @keyframes toastPop {
+      0% { opacity: 0; transform: translate(-50%, 20px) scale(0.8); }
+      20% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+      80% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -20px) scale(0.9); }
+    }
+    .toast-anim {
+      animation: toastPop 1.8s forwards ease-out;
+    }
+  </style>
+</head>
+<body>
+
+  <main id="stage">
+    <!-- Game Canvas -->
+    <canvas id="game" width="960" height="540" aria-label="Word Quest 2D Platformer Canvas" role="img"></canvas>
+
+    <!-- ===== HUD OVERLAY ===== -->
+    <div id="hud" class="absolute top-3 left-3 right-3 flex justify-between items-center pointer-events-none z-10 hidden">
+      <!-- Left HUD: Hearts & Level -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <div id="hearts" class="flex gap-1 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-slate-700/60 shadow-lg">
+          <!-- Hearts rendered dynamically -->
+        </div>
+        <div class="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-slate-700/60 shadow-lg text-xs md:text-sm font-bold text-amber-300">
+          ด่าน <span id="hudLevel" class="text-white text-base">1</span>
+        </div>
+      </div>
+
+      <!-- Center HUD: Vocab Progress Bar -->
+      <div class="flex-1 max-w-xs mx-3 pointer-events-auto">
+        <div class="bg-slate-900/80 backdrop-blur-md p-2 rounded-2xl border border-slate-700/60 shadow-lg flex flex-col items-center">
+          <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden p-0.5 border border-slate-700">
+            <div id="progressFill" class="bg-gradient-to-r from-cyan-400 to-indigo-500 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <span id="progressText" class="text-[11px] font-semibold text-cyan-300 mt-1">0 / 8 คำ</span>
+        </div>
+      </div>
+
+      <!-- Right HUD: Score, Time & Controls -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <div class="hidden sm:flex bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-slate-700/60 shadow-lg text-xs md:text-sm font-bold text-emerald-400">
+          คะแนน <span id="hudScore" class="text-white ml-1 text-base">0</span>
+        </div>
+        <div class="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-slate-700/60 shadow-lg text-xs md:text-sm font-bold text-sky-400">
+          <span id="hudTime">0:00</span>
+        </div>
+        <!-- Sound Toggle Button -->
+        <button id="soundBtn" type="button" class="bg-slate-900/80 hover:bg-slate-800 text-slate-200 p-2 rounded-2xl border border-slate-700/60 shadow-lg transition active:scale-95" title="เปิด/ปิดเสียง">
+          <svg id="soundIconOn" class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+          <svg id="soundIconOff" class="w-5 h-5 text-rose-400 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" stroke-dasharray="2 2"/><line x1="17" y1="9" x2="23" y2="15" stroke="currentColor" stroke-width="2"/><line x1="23" y1="9" x2="17" y2="15" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <!-- Pause Button -->
+        <button id="pauseBtn" type="button" class="bg-slate-900/80 hover:bg-slate-800 text-slate-200 p-2 rounded-2xl border border-slate-700/60 shadow-lg transition active:scale-95" title="หยุดเกม">
+          <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== TOAST POPUP ===== -->
+    <div id="toast" class="absolute top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none hidden px-6 py-2.5 rounded-full bg-slate-900/90 border border-cyan-500/50 shadow-2xl text-center text-sm font-extrabold text-white"></div>
+
+    <!-- ===== MENU SCREEN ===== -->
+    <section id="menuScreen" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md z-30 flex items-center justify-center p-4 overflow-y-auto">
+      <div class="max-w-2xl w-full bg-slate-900/90 border border-slate-700/80 rounded-3xl p-6 md:p-8 shadow-2xl text-center relative overflow-hidden">
+        <div class="absolute -top-10 -right-10 w-40 h-40 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-10 -left-10 w-40 h-40 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <p class="text-xs uppercase tracking-widest font-extrabold text-cyan-400 mb-1">เกมส่งเสริมการเรียนรู้ · ภาษาอังกฤษ ป.1–6</p>
+        <h1 class="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-sky-200 to-indigo-400 font-mali mb-3 animate-glow">
+          Word Quest
+        </h1>
+        <p class="text-slate-300 text-sm md:text-base max-w-lg mx-auto mb-6 leading-relaxed">
+          ผจญภัยไปกับ <strong class="text-amber-300">มะลิ</strong> เจ้าแมวนักสำรวจ เก็บคริสตัลคำศัพท์ ตอบคำถามให้ถูกต้อง แล้วเปิดประตูมิติพิชิตด่าน!
+        </p>
+
+        <h2 class="text-lg font-bold text-amber-400 mb-3 text-left border-b border-slate-800 pb-1">เลือกระดับชั้น (ด่านที่ต้องการเล่น)</h2>
+        <div id="levelList" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
+          <!-- Level buttons populated via JS -->
+        </div>
+
+        <div class="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 text-left text-xs md:text-sm text-slate-300 mb-6 space-y-1.5">
+          <h2 class="font-bold text-cyan-300 text-sm mb-1 flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            วิธีเล่นง่ายๆ
+          </h2>
+          <p><span class="kbd">←</span> <span class="kbd">→</span> หรือ <span class="kbd">A</span> <span class="kbd">D</span> : เดินซ้าย-ขวา</p>
+          <p><span class="kbd">Space</span> หรือ <span class="kbd">↑</span> : กระโดด (กระโดดเหยียบหัวสไลม์เพื่อปราบ!)</p>
+          <p>💎 เดินชนคริสตัลคำศัพท์ เพื่อเปิดแบบทดสอบคำศัพท์</p>
+          <p>🌀 เก็บคริสตัลครบทุกคำ ประตูมิติจะทำงาน เดินเข้าประตูเพื่อผ่านด่าน!</p>
+        </div>
+
+        <div class="text-xs text-slate-500 font-medium">
+          พัฒนาด้วย HTML5 Canvas & Web Audio API · QR4Tech GameHub
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== QUIZ OVERLAY SCREEN ===== -->
+    <section id="quizScreen" class="absolute inset-0 bg-slate-950/80 backdrop-blur-md z-40 flex items-center justify-center p-4 hidden">
+      <div class="max-w-md w-full bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-6 shadow-2xl text-center relative overflow-hidden transform transition-all scale-100">
+        <div class="flex justify-between items-center mb-3">
+          <span id="quizTag" class="px-3 py-1 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-700/50 text-xs font-bold">เลือกคำแปล</span>
+          <span id="quizCount" class="text-xs text-slate-400 font-bold">คำที่ 1 / 8</span>
+        </div>
+
+        <p id="quizHint" class="text-xs text-slate-400 mb-2 italic">หมวดหมู่: สัตว์</p>
+
+        <!-- Prompt with TTS button -->
+        <div class="flex items-center justify-center gap-3 bg-slate-800/80 border border-slate-700 py-4 px-6 rounded-2xl mb-5 shadow-inner">
+          <span id="quizPrompt" class="text-3xl font-extrabold text-amber-300 font-mali tracking-wide">CAT</span>
+          <button id="speakBtn" type="button" class="bg-cyan-600 hover:bg-cyan-500 text-white p-2.5 rounded-xl shadow transition active:scale-90" title="ฟังเสียงอ่านคำศัพท์">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M11 5L6 9H2v6h4l5 4V5z"/></svg>
+          </button>
+        </div>
+
+        <!-- Multiple Choice Options Container -->
+        <div id="choices" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Choice buttons dynamically rendered -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PAUSE SCREEN ===== -->
+    <section id="pauseScreen" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md z-40 flex items-center justify-center p-4 hidden">
+      <div class="max-w-sm w-full bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl text-center">
+        <h2 class="text-2xl font-bold text-amber-400 mb-2 font-mali">พักเกมชั่วคราว</h2>
+        <p class="text-xs text-slate-400 mb-6">พักสายตาสักนิด แล้วกลับไปลุยต่อกันเลย!</p>
+        <div class="space-y-3">
+          <button id="resumeBtn" type="button" class="w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-2xl shadow-lg transition transform active:scale-95">
+            เล่นต่อ
+          </button>
+          <button id="quitBtn" type="button" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-2xl border border-slate-700 transition">
+            กลับหน้าหลัก / เลือกด่าน
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== RESULT SCREEN ===== -->
+    <section id="resultScreen" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md z-40 flex items-center justify-center p-4 hidden">
+      <div class="max-w-lg w-full bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl text-center my-auto max-h-[92vh] flex flex-col">
+        <p id="resultKicker" class="text-xs font-bold text-cyan-400 uppercase tracking-widest mb-1">ยินดีด้วย!</p>
+        <h2 id="resultTitle" class="text-3xl font-extrabold text-amber-300 font-mali mb-2">ผ่านด่านแล้ว!</h2>
+        
+        <!-- Stars Rating -->
+        <div id="resultStars" class="flex justify-center gap-2 mb-4 text-3xl">
+          <!-- ⭐ rendered via JS -->
+        </div>
+
+        <!-- Stats Grid -->
+        <div id="resultStats" class="grid grid-cols-3 gap-2 bg-slate-800/60 border border-slate-700/60 rounded-2xl p-3 mb-4 text-center">
+          <div>
+            <div class="text-[10px] text-slate-400 uppercase font-semibold">คะแนนรวม</div>
+            <div id="resScore" class="text-lg font-bold text-emerald-400">0</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-400 uppercase font-semibold">เวลาที่ใช้</div>
+            <div id="resTime" class="text-lg font-bold text-sky-400">0:00</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-400 uppercase font-semibold">ความแม่นยำ</div>
+            <div id="resAccuracy" class="text-lg font-bold text-amber-400">100%</div>
+          </div>
+        </div>
+
+        <h3 class="text-sm font-bold text-slate-300 text-left mb-2">ทบทวนคำศัพท์ในด่านนี้</h3>
+        <!-- Review Vocab List -->
+        <div class="flex-1 overflow-y-auto mb-5 pr-1">
+          <ul id="resultReview" class="space-y-2 text-left text-xs">
+            <!-- Review items injected here -->
+          </ul>
+        </div>
+
+        <!-- Actions -->
+        <div class="grid grid-cols-2 gap-2 mt-auto">
+          <button id="retryBtn" type="button" class="py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-2xl border border-slate-700 transition">
+            เล่นอีกครั้ง
+          </button>
+          <button id="nextBtn" type="button" class="py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold rounded-2xl shadow-lg transition">
+            ไปด่านถัดไป
+          </button>
+        </div>
+        <button id="menuBtn" type="button" class="w-full mt-2 py-2 text-xs text-slate-400 hover:text-slate-200 font-semibold transition">
+          กลับสู่เมนูเลือกด่าน
+        </button>
+      </div>
+    </section>
+
+    <!-- ===== TOUCH CONTROLS OVERLAY FOR MOBILE ===== -->
+    <div id="touchControls" class="absolute bottom-4 left-4 right-4 justify-between items-end z-20 pointer-events-none hidden flex">
+      <!-- D-Pad Left / Right -->
+      <div class="flex gap-3 pointer-events-auto">
+        <button id="btnLeft" type="button" class="w-14 h-14 bg-slate-900/80 active:bg-cyan-600 border-2 border-slate-700/80 rounded-2xl flex items-center justify-center text-white shadow-xl backdrop-blur-md">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <button id="btnRight" type="button" class="w-14 h-14 bg-slate-900/80 active:bg-cyan-600 border-2 border-slate-700/80 rounded-2xl flex items-center justify-center text-white shadow-xl backdrop-blur-md">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+      <!-- Jump Button -->
+      <div class="pointer-events-auto">
+        <button id="btnJump" type="button" class="w-16 h-16 bg-gradient-to-tr from-amber-500 to-orange-400 active:from-amber-600 active:to-orange-500 border-2 border-amber-300/60 rounded-3xl flex items-center justify-center text-white shadow-2xl backdrop-blur-md">
+          <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== ROTATE DEVICE OVERLAY ===== -->
+    <div id="rotateOverlay" class="absolute inset-0 bg-slate-950/95 z-50 flex items-center justify-center p-6 text-center hidden">
+      <div class="max-w-xs text-slate-200 space-y-4">
+        <svg class="w-16 h-16 mx-auto text-cyan-400 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+        <h3 class="text-xl font-bold text-amber-300">กรุณาหมุนหน้าจอเป็นแนวนอน</h3>
+        <p class="text-xs text-slate-400 leading-relaxed">เพื่อประสบการณ์การเล่นเกมผจญภัยที่ดีที่สุด กรุณาหมุนโทรศัพท์หรือแท็บเล็ตของคุณให้อยู่ในแนวตั้งแนวนอน</p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Vocabulary Database (Grades 1 to 6)
+    const VOCAB_DATABASE = {
+      1: {
+        title: "ประถมศึกษาปีที่ 1",
+        theme: "forest",
+        words: [
+          { word: "Cat", translation: "แมว", hint: "สัตว์เลี้ยงน่ารักส่งเสียงเหมียว", choices: ["แมว", "สุนัข", "นก", "ปลา"] },
+          { word: "Dog", translation: "สุนัข", hint: "สัตว์เลี้ยงสี่ขาเพื่อนผู้ซื่อสัตย์", choices: ["สุนัข", "แมว", "กระต่าย", "หมู"] },
+          { word: "Sun", translation: "พระอาทิตย์", hint: "ส่องแสงสว่างตอนกลางวัน", choices: ["พระอาทิตย์", "พระจันทร์", "ดวงดาว", "ก้อนเมฆ"] },
+          { word: "Apple", translation: "แอปเปิล", hint: "ผลไม้สีแดงรสหวานกรอบ", choices: ["แอปเปิล", "กล้วย", "ส้ม", "องุ่น"] },
+          { word: "Book", translation: "หนังสือ", hint: "อุปกรณ์ใช้เปิดอ่านเรียนหนังสือ", choices: ["หนังสือ", "ดินสอ", "เก้าอี้", "โต๊ะ"] },
+          { word: "Red", translation: "สีแดง", hint: "สีของสตรอว์เบอร์รีและแอปเปิล", choices: ["สีแดง", "สีฟ้า", "สีเขียว", "สีเหลือง"] },
+          { word: "Fish", translation: "ปลา", hint: "สัตว์น้ำว่ายอยู่ในแม่น้ำทะเล", choices: ["ปลา", "นก", "เสือ", "ลิง"] },
+          { word: "Star", translation: "ดวงดาว", hint: "ส่องแสงระยิบระยับยามค่ำคืน", choices: ["ดวงดาว", "พระอาทิตย์", "แม่น้ำ", "ภูเขา"] }
+        ]
+      },
+      2: {
+        title: "ประถมศึกษาปีที่ 2",
+        theme: "desert",
+        words: [
+          { word: "Elephant", translation: "ช้าง", hint: "สัตว์ตัวใหญ่มีงวงยาว", choices: ["ช้าง", "ม้าลาย", "ยีราฟ", "สิงโต"] },
+          { word: "Banana", translation: "กล้วย", hint: "ผลไม้สีเหลืองยาวๆ เจ้าลิงชอบ", choices: ["กล้วย", "มะม่วง", "แตงโม", "สับปะรด"] },
+          { word: "Yellow", translation: "สีเหลือง", hint: "สีของดอกทานตะวันและกล้วย", choices: ["สีเหลือง", "สีชมพู", "สีส้ม", "สีม่วง"] },
+          { word: "School", translation: "โรงเรียน", hint: "สถานที่ที่เราไปเรียนหนังสือ", choices: ["โรงเรียน", "โรงพยาบาล", "สวนสาธารณะ", "บ้าน"] },
+          { word: "Teacher", translation: "คุณครู", hint: "ผู้สอนหนังสือในโรงเรียน", choices: ["คุณครู", "หมอ", "ตำรวจ", "ทหาร"] },
+          { word: "Happy", translation: "มีความสุข", hint: "ความรู้สึกยิ้มแย้มร่าเริง", choices: ["มีความสุข", "โกรธ", "เสียใจ", "เหนื่อย"] },
+          { word: "Water", translation: "น้ำ", hint: "ของเหลวที่เราใช้ดื่มทุกวัน", choices: ["น้ำ", "นม", "น้ำผลไม้", "ชา"] },
+          { word: "Flower", translation: "ดอกไม้", hint: "เบ่งบานส่งกลิ่นหอมในสวน", choices: ["ดอกไม้", "ต้นไม้", "กิ่งไม้", "ใบไม้"] }
+        ]
+      },
+      3: {
+        title: "ประถมศึกษาปีที่ 3",
+        theme: "cave",
+        words: [
+          { word: "Butterfly", translation: "ผีเสื้อ", hint: "แมลงมีปีกสีสวยบินผสมเกสร", choices: ["ผีเสื้อ", "พึ่ง", "แมลงวัน", "ยุง"] },
+          { word: "Computer", translation: "คอมพิวเตอร์", hint: "อุปกรณ์อิเล็กทรอนิกส์ใช้นับพิมพ์งาน", choices: ["คอมพิวเตอร์", "โทรทัศน์", "วิทยุ", "โทรศัพท์"] },
+          { word: "Rainbow", translation: "รุ้งกินน้ำ", hint: "มี 7 สีปรากฏบนฟ้าหลังฝนตก", choices: ["รุ้งกินน้ำ", "ก้อนเมฆ", "พายุ", "สายฟ้า"] },
+          { word: "Garden", translation: "สวนดอกไม้", hint: "บริเวณที่มีต้นไม้ดอกไม้ปลูกสวยงาม", choices: ["สวนดอกไม้", "ห้องครัว", "สนามบิน", "ห้องนอน"] },
+          { word: "Orange", translation: "ส้ม / สีส้ม", hint: "ผลไม้กลมๆ สีส้มรสเปรี้ยวหวาน", choices: ["ส้ม", "มะนาว", "มะพร้าว", "แคนตาลูป"] },
+          { word: "Pencil", translation: "ดินสอ", hint: "ใช้เขียนข้อความ ลบออกได้ง่าย", choices: ["ดินสอ", "ปากกา", "ไม้บรรทัด", "ยางลบ"] },
+          { word: "Doctor", translation: "คุณหมอ", hint: "ผู้ตรวจรักษาคนไข้ในโรงพยาบาล", choices: ["คุณหมอ", "พยาบาล", "พ่อค้า", "วิศวกร"] },
+          { word: "Umbrella", translation: "ร่ม", hint: "อุปกรณ์ใช้กางกันฝนและแดด", choices: ["ร่ม", "เสื้อฝน", "หมวก", "รองเท้า"] }
+        ]
+      },
+      4: {
+        title: "ประถมศึกษาปีที่ 4",
+        theme: "sky",
+        words: [
+          { word: "Adventure", translation: "การผจญภัย", hint: "การเดินทางท่องโลกตื่นเต้นท้าทาย", choices: ["การผจญภัย", "การพักผ่อน", "การนอนหลับ", "การศึกษา"] },
+          { word: "Treasure", translation: "สมบัติ", hint: "ของมีค่า เช่น ทองคำ เพชรพลอย", choices: ["สมบัติ", "ขยะ", "ของเล่น", "ก้อนหิน"] },
+          { word: "Mountain", translation: "ภูเขา", hint: "พื้นที่สูงชันใหญ่โตตามธรรมชาติ", choices: ["ภูเขา", "ทะเล", "ทะเลทราย", "แม่น้ำ"] },
+          { word: "Hospital", translation: "โรงพยาบาล", hint: "สถานที่รักษาพยาบาลผู้ป่วย", choices: ["โรงพยาบาล", "สถานีตำรวจ", "ธนาคาร", "ร้านค้า"] },
+          { word: "Bicycle", translation: "จักรยาน", hint: "พาหนะสองล้อใช้เท้าปั่น", choices: ["จักรยาน", "รถยนต์", "รถจักรยานยนต์", "รถไฟ"] },
+          { word: "Library", translation: "ห้องสมุด", hint: "สถานที่รวบรวมหนังสือให้อ่านเงียบๆ", choices: ["ห้องสมุด", "โรงหนัง", "สนามกีฬา", "สวนสัตว์"] },
+          { word: "Dolphin", translation: "โลมา", hint: "สัตว์เลี้ยงลูกด้วยนมฉลาดแสนรู้ในทะเล", choices: ["โลมา", "ฉลาม", "วาฬ", "แมวน้ำ"] },
+          { word: "Delicious", translation: "อร่อย", hint: "รสชาติอาหารที่ดีเยี่ยมถูกปาก", choices: ["อร่อย", "เค็ม", "ขม", "เผ็ด"] }
+        ]
+      },
+      5: {
+        title: "ประถมศึกษาปีที่ 5",
+        theme: "castle",
+        words: [
+          { word: "Mysterious", translation: "ลึกลับน่าสงสัย", hint: "ยากจะเข้าใจ ซ่อนความลับไว้", choices: ["ลึกลับน่าสงสัย", "ชัดเจน", "เปิดเผย", "ธรรมดา"] },
+          { word: "Astronaut", translation: "นักบินอวกาศ", hint: "ผู้เดินทางปฏิบัติงานนอกโลก", choices: ["นักบินอวกาศ", "นักวิทยาศาสตร์", "นักประดิษฐ์", "นักดนตรี"] },
+          { word: "Dinosaur", translation: "ไดโนเสาร์", hint: "สัตว์เลื้อยคลานดึกดำบรรพ์ตัวใหญ่", choices: ["ไดโนเสาร์", "มังกร", "กิ้งก่า", "จระเข้"] },
+          { word: "Telescope", translation: "กล้องโทรทรรศน์", hint: "กล้องใช้ส่องดูดาวในอวกาศ", choices: ["กล้องโทรทรรศน์", "กล้องจุลทรรศน์", "แว่นขยาย", "กล้องถ่ายรูป"] },
+          { word: "Knowledge", translation: "ความรู้", hint: "สิ่งที่ได้จากการเรียนรู้และจดจำ", choices: ["ความรู้", "ความฝัน", "ความกลัว", "ความเชื่อ"] },
+          { word: "Champion", translation: "ผู้ชนะเลิศ", hint: "ผู้ชนะอันดับหนึ่งในการแข่งขัน", choices: ["ผู้ชนะเลิศ", "ผู้แพ้", "กรรมการ", "ผู้ชม"] },
+          { word: "Island", translation: "เกาะ", hint: "แผ่นดินที่มีน้ำล้อมรอบทุกด้าน", choices: ["เกาะ", "คาบสมุทร", "หุบเขา", "ชายหาด"] },
+          { word: "Symphony", translation: "วงดนตรีซิมโฟนี", hint: "การบรรเลงดนตรีคลาสสิกชุดใหญ่", choices: ["วงดนตรีซิมโฟนี", "ภาพวาด", "บทกวี", "การละคร"] }
+        ]
+      },
+      6: {
+        title: "ประถมศึกษาปีที่ 6",
+        theme: "space",
+        words: [
+          { word: "Architecture", translation: "สถาปัตยกรรม", hint: "การออกแบบและก่อสร้างอาคารบ้านเรือน", choices: ["สถาปัตยกรรม", "ประติมากรรม", "วรรณกรรม", "หัตถกรรม"] },
+          { word: "Environment", translation: "สิ่งแวดล้อม", hint: "สิ่งต่างๆ ที่อยู่รอบตัวเราตามธรรมชาติ", choices: ["สิ่งแวดล้อม", "บรรยากาศ", "อุณหภูมิ", "มลพิษ"] },
+          { word: "Vocabulary", translation: "คำศัพท์", hint: "รวบรวมคำภาษาต่างๆ ที่ใช้สื่อสาร", choices: ["คำศัพท์", "ไวยากรณ์", "ประโยค", "ตัวอักษร"] },
+          { word: "Discovery", translation: "การค้นพบ", hint: "การพบเห็นสิ่งที่เคยซ่อนเร้นหรือใหม่", choices: ["การค้นพบ", "การประดิษฐ์", "การทำลาย", "การค้นหา"] },
+          { word: "Phenomenon", translation: "ปรากฏการณ์", hint: "เหตุการณ์ธรรมชาติที่เกิดขึ้นและสังเกตได้", choices: ["ปรากฏการณ์", "ทฤษฎี", "สมมติฐาน", "การทดลอง"] },
+          { word: "Expedition", translation: "การเดินทางสำรวจ", hint: "การเดินทางเพื่อวัตถุประสงค์เฉพาะทาง", choices: ["การเดินทางสำรวจ", "การท่องเที่ยว", "การอพยพ", "การพักผ่อน"] },
+          { word: "Universe", translation: "จักรวาล", hint: "ห้วงอวกาศรวมถึงดวงดาวและกาแล็กซีทั้งหมด", choices: ["จักรวาล", "โลก", "ระบบสุริยะ", "บรรยากาศ"] },
+          { word: "Challenge", translation: "ความท้าทาย", hint: "สิ่งที่ทดสอบความสามารถและกำลังใจ", choices: ["ความท้าทาย", "ความสะดวก", "ความปลอดภัย", "ความสำเร็จ"] }
+        ]
+      }
+    };
+
+    // Web Audio Synthesizer for retro SFX
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.ctx = new AudioContext();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      playJump() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(450, this.ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.15);
+      }
+      playCollect() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, now); // C5
+        osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+        osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+        osc.frequency.setValueAtTime(1046.50, now + 0.24); // C6
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      }
+      playStomp() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(60, this.ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.12);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.12);
+      }
+      playHurt() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(180, this.ctx.currentTime);
+        osc.frequency.setValueAtTime(90, this.ctx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.2);
+      }
+      playCorrect() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.06);
+          gain.gain.setValueAtTime(0.2, now + i * 0.06);
+          gain.gain.linearRampToValueAtTime(0.01, now + i * 0.06 + 0.2);
+          osc.start(now + i * 0.06);
+          osc.stop(now + i * 0.06 + 0.2);
+        });
+      }
+      playWrong() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(200, now);
+        osc.frequency.setValueAtTime(140, now + 0.15);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+      playVictory() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50, 880, 1046.50];
+        const times = [0, 0.12, 0.24, 0.36, 0.52, 0.68];
+        const now = this.ctx.currentTime;
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + times[idx]);
+          gain.gain.setValueAtTime(0.25, now + times[idx]);
+          gain.gain.linearRampToValueAtTime(0.01, now + times[idx] + 0.3);
+          osc.start(now + times[idx]);
+          osc.stop(now + times[idx] + 0.3);
+        });
+      }
+      speak(text) {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'en-US';
+        msg.rate = 0.85;
+        window.speechSynthesis.speak(msg);
+      }
+    }
+
+    const sound = new SoundFX();
+
+    // Game Logic & Physics Engine
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    // World Constants
+    const CANVAS_W = 960;
+    const CANVAS_H = 540;
+    const GRAVITY = 0.45;
+
+    // Game States
+    const STATE = { MENU: 0, PLAYING: 1, QUIZ: 2, PAUSED: 3, VICTORY: 4, GAMEOVER: 5 };
+    let currentState = STATE.MENU;
+
+    // Global Stats & Progress
+    let currentLevel = 1;
+    let score = 0;
+    let timeElapsed = 0;
+    let timerInterval = null;
+    let collectedCount = 0;
+    let totalCrystalsInLevel = 8;
+    let quizQuestions = [];
+    let activeQuizIndex = -1;
+    let activeCrystalRef = null;
+    let quizAnsweredCorrectly = 0;
+    let quizTotalAnswered = 0;
+    let levelProgressData = {};
+
+    // Load saved stars from LocalStorage
+    try {
+      const saved = localStorage.getItem('word_quest_data');
+      if (saved) levelProgressData = JSON.parse(saved);
+    } catch(e) {}
+
+    // Input Controller
+    const keys = { left: false, right: false, jump: false };
+
+    // Player Object (Mali the Cat)
+    const player = {
+      x: 80,
+      y: 380,
+      w: 38,
+      h: 46,
+      vx: 0,
+      vy: 0,
+      speed: 4.8,
+      jumpForce: -11.5,
+      grounded: false,
+      facing: 'right',
+      animFrame: 0,
+      animTimer: 0,
+      hearts: 3,
+      maxHearts: 3,
+      invulnerable: 0,
+      squish: 1,
+      reset(x = 80, y = 380) {
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.grounded = false;
+        this.hearts = 3;
+        this.invulnerable = 0;
+        this.squish = 1;
+      }
+    };
+
+    // Game Objects
+    let platforms = [];
+    let crystals = [];
+    let slimes = [];
+    let boss = null;
+    let particles = [];
+    let portal = { x: 880, y: 320, w: 50, h: 70, active: false, anim: 0 };
+
+    function generateLevel(lvlNum) {
+      platforms = [];
+      crystals = [];
+      slimes = [];
+      particles = [];
+
+      const lvlInfo = VOCAB_DATABASE[lvlNum] || VOCAB_DATABASE[1];
+      const words = lvlInfo.words;
+      totalCrystalsInLevel = words.length;
+      collectedCount = 0;
+
+      // Base Ground platforms
+      platforms.push({ x: 0, y: 460, w: 960, h: 80, type: 'ground' });
+
+      // Dynamic floating platforms & placements based on level
+      const platformLayouts = [
+        // Level 1 Layout
+        [
+          { x: 140, y: 360, w: 140, h: 20 },
+          { x: 330, y: 280, w: 140, h: 20 },
+          { x: 520, y: 350, w: 140, h: 20 },
+          { x: 710, y: 270, w: 150, h: 20 },
+          { x: 220, y: 180, w: 130, h: 20 },
+          { x: 450, y: 160, w: 130, h: 20 },
+          { x: 670, y: 150, w: 130, h: 20 },
+        ],
+        // Level 2 Layout
+        [
+          { x: 120, y: 380, w: 120, h: 20 },
+          { x: 280, y: 310, w: 120, h: 20 },
+          { x: 450, y: 370, w: 130, h: 20 },
+          { x: 630, y: 300, w: 120, h: 20 },
+          { x: 790, y: 230, w: 120, h: 20 },
+          { x: 500, y: 210, w: 130, h: 20 },
+          { x: 250, y: 180, w: 140, h: 20 },
+        ],
+        // Level 3 Layout
+        [
+          { x: 150, y: 350, w: 110, h: 20 },
+          { x: 300, y: 390, w: 110, h: 20 },
+          { x: 460, y: 320, w: 120, h: 20 },
+          { x: 630, y: 370, w: 110, h: 20 },
+          { x: 780, y: 290, w: 120, h: 20 },
+          { x: 570, y: 200, w: 130, h: 20 },
+          { x: 350, y: 180, w: 130, h: 20 },
+        ]
+      ];
+
+      const currentLayout = platformLayouts[(lvlNum - 1) % platformLayouts.length];
+      currentLayout.forEach(p => platforms.push({ ...p, type: 'floating' }));
+
+      // Spawn Crystals on Platforms
+      words.forEach((wObj, idx) => {
+        let px, py;
+        if (idx < currentLayout.length) {
+          px = currentLayout[idx].x + currentLayout[idx].w / 2 - 14;
+          py = currentLayout[idx].y - 38;
+        } else {
+          px = 100 + (idx * 90) % 750;
+          py = 410;
+        }
+        crystals.push({
+          x: px,
+          y: py,
+          w: 28,
+          h: 32,
+          wordData: wObj,
+          collected: false,
+          floatOffset: Math.random() * Math.PI * 2
+        });
+      });
+
+      // Spawn Slimes on Platforms / Ground
+      const slimePositions = [
+        { x: 360, y: 252, minX: 330, maxX: 440 },
+        { x: 550, y: 322, minX: 520, maxX: 630 },
+        { x: 400, y: 432, minX: 200, maxX: 700 },
+        { x: 700, y: 122, minX: 670, maxX: 770 }
+      ];
+
+      slimePositions.forEach((sp, i) => {
+        slimes.push({
+          x: sp.x,
+          y: sp.y,
+          w: 32,
+          h: 28,
+          vx: (i % 2 === 0 ? 1 : -1) * (1 + lvlNum * 0.2),
+          minX: sp.minX,
+          maxX: sp.maxX,
+          alive: true,
+          squishTimer: 0
+        });
+      });
+
+      // Boss removed per user request
+      boss = null;
+
+      // Portal setup at end of level platform
+      portal.x = 860;
+      portal.y = 390;
+      portal.active = false;
+
+      // Reset Player
+      player.reset(60, 390);
+
+      // Reset Quiz Stats
+      quizAnsweredCorrectly = 0;
+      quizTotalAnswered = 0;
+      updateHUD();
+    }
+
+    // Drawing Functions
+    function drawBackground() {
+      const lvlTheme = VOCAB_DATABASE[currentLevel]?.theme || 'forest';
+      let bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+
+      if (lvlTheme === 'forest') {
+        bgGrad.addColorStop(0, '#0f172a');
+        bgGrad.addColorStop(0.6, '#1e293b');
+        bgGrad.addColorStop(1, '#14532d');
+      } else if (lvlTheme === 'desert') {
+        bgGrad.addColorStop(0, '#2e1065');
+        bgGrad.addColorStop(0.6, '#581c87');
+        bgGrad.addColorStop(1, '#78350f');
+      } else if (lvlTheme === 'cave') {
+        bgGrad.addColorStop(0, '#020617');
+        bgGrad.addColorStop(0.7, '#0f172a');
+        bgGrad.addColorStop(1, '#312e81');
+      } else if (lvlTheme === 'sky') {
+        bgGrad.addColorStop(0, '#0c4a6e');
+        bgGrad.addColorStop(0.6, '#0284c7');
+        bgGrad.addColorStop(1, '#38bdf8');
+      } else if (lvlTheme === 'castle') {
+        bgGrad.addColorStop(0, '#111827');
+        bgGrad.addColorStop(0.6, '#1f2937');
+        bgGrad.addColorStop(1, '#374151');
+      } else {
+        bgGrad.addColorStop(0, '#030712');
+        bgGrad.addColorStop(0.7, '#1e1b4b');
+        bgGrad.addColorStop(1, '#311b92');
+      }
+
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      // Distant parallax mountains / hills
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.beginPath();
+      ctx.moveTo(0, 460);
+      ctx.lineTo(150, 320);
+      ctx.lineTo(320, 460);
+      ctx.lineTo(500, 280);
+      ctx.lineTo(720, 460);
+      ctx.lineTo(880, 310);
+      ctx.lineTo(960, 460);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawPlatforms() {
+      platforms.forEach(p => {
+        if (p.type === 'ground') {
+          // Top grass layer
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(p.x, p.y, p.w, 12);
+          // Dirt fill
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(p.x, p.y + 12, p.w, p.h - 12);
+          // Highlight texture lines
+          ctx.fillStyle = '#15803d';
+          for (let x = p.x + 10; x < p.w; x += 30) {
+            ctx.fillRect(x, p.y + 12, 10, 4);
+          }
+        } else {
+          // Floating wooden / stone island
+          ctx.fillStyle = '#0284c7'; // Top trim
+          ctx.fillRect(p.x, p.y, p.w, 6);
+          ctx.fillStyle = '#334155'; // Main body
+          ctx.fillRect(p.x, p.y + 6, p.w, p.h - 6);
+          // Border
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(p.x, p.y, p.w, p.h);
+        }
+      });
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x + player.w / 2, player.y + player.h / 2);
+
+      // Invulnerability blinking
+      if (player.invulnerable > 0 && Math.floor(Date.now() / 80) % 2 === 0) {
+        ctx.globalAlpha = 0.4;
+      }
+
+      // Direction Flip
+      if (player.facing === 'left') {
+        ctx.scale(-1, 1);
+      }
+
+      // Squish scale on jump/landing
+      ctx.scale(1, player.squish);
+
+      // Cat Body (Orange/Golden)
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.roundRect(-16, -14, 32, 34, 10);
+      ctx.fill();
+
+      // White Chest Patch
+      ctx.fillStyle = '#fff7ed';
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 10, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ears
+      ctx.fillStyle = '#ea580c';
+      // Left Ear
+      ctx.beginPath();
+      ctx.moveTo(-14, -14);
+      ctx.lineTo(-6, -26);
+      ctx.lineTo(-2, -14);
+      ctx.closePath();
+      ctx.fill();
+      // Right Ear
+      ctx.beginPath();
+      ctx.moveTo(2, -14);
+      ctx.lineTo(6, -26);
+      ctx.lineTo(14, -14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner Ears
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.moveTo(-11, -15);
+      ctx.lineTo(-6, -22);
+      ctx.lineTo(-3, -15);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(3, -15);
+      ctx.lineTo(6, -22);
+      ctx.lineTo(11, -15);
+      ctx.closePath();
+      ctx.fill();
+
+      // Eyes
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(6, -4, 3.5, 0, Math.PI * 2);
+      ctx.arc(-4, -4, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Eye glint
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(7, -5, 1.2, 0, Math.PI * 2);
+      ctx.arc(-3, -5, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Nose & Whiskers
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(1, 1, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Explorer Hat
+      ctx.fillStyle = '#854d0e';
+      ctx.beginPath();
+      ctx.ellipse(0, -16, 18, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-10, -24, 20, 10, [6, 6, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-10, -17, 20, 2.5);
+
+      // Tail
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-14, 10);
+      const tailWiggle = Math.sin(Date.now() / 150) * 6;
+      ctx.quadraticCurveTo(-24, 5 + tailWiggle, -22, -6 + tailWiggle);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawCrystals() {
+      crystals.forEach(c => {
+        if (c.collected) return;
+
+        const floatY = c.y + Math.sin(Date.now() / 250 + c.floatOffset) * 5;
+
+        ctx.save();
+        ctx.translate(c.x + c.w / 2, floatY + c.h / 2);
+
+        // Glowing backdrop
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 12;
+
+        // Diamond Gem
+        ctx.fillStyle = '#06b6d4';
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.lineTo(13, 0);
+        ctx.lineTo(0, 16);
+        ctx.lineTo(-13, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Inner Shine Facet
+        ctx.fillStyle = '#a5f3fc';
+        ctx.beginPath();
+        ctx.moveTo(0, -16);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(0, 12);
+        ctx.closePath();
+        ctx.fill();
+
+        // Word Label floating above crystal
+        ctx.shadowBlur = 0;
+        ctx.font = 'bold 12px Prompt';
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText(c.wordData.word, 0, -22);
+
+        ctx.restore();
+      });
+    }
+
+    function drawSlimes() {
+      slimes.forEach(s => {
+        if (!s.alive) return;
+
+        ctx.save();
+        ctx.translate(s.x + s.w / 2, s.y + s.h / 2);
+
+        // Bright Red Pulsing Glow Aura
+        const pulse = Math.sin(Date.now() / 100 + s.x) * 8;
+        ctx.shadowColor = '#ff0000';
+        ctx.shadowBlur = 24 + pulse;
+
+        // Jiggle animation
+        const jiggle = Math.sin(Date.now() / 120 + s.x) * 2;
+
+        // Intense Red Glowing Slime Gradient
+        const slimeGrad = ctx.createRadialGradient(0, -2, 2, 0, 0, s.w / 2);
+        slimeGrad.addColorStop(0, '#ff6b6b');
+        slimeGrad.addColorStop(0.5, '#ef4444');
+        slimeGrad.addColorStop(1, '#991b1b');
+
+        ctx.fillStyle = slimeGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 2, s.w / 2 + jiggle, s.h / 2 - jiggle, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cute Slime Eyes
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-5, -2, 4, 0, Math.PI * 2);
+        ctx.arc(5, -2, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-4 + (s.vx > 0 ? 1 : -1), -2, 2, 0, Math.PI * 2);
+        ctx.arc(6 + (s.vx > 0 ? 1 : -1), -2, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      });
+    }
+
+    function drawBoss() {
+      // Boss removed per request
+    }
+
+    function drawPortal() {
+      ctx.save();
+      ctx.translate(portal.x + portal.w / 2, portal.y + portal.h / 2);
+
+      const active = collectedCount >= totalCrystalsInLevel;
+      portal.active = active;
+
+      if (active) {
+        ctx.shadowColor = '#a855f7';
+        ctx.shadowBlur = 25;
+        // Swirling Portal Rings
+        portal.anim += 0.05;
+        for (let i = 3; i > 0; i--) {
+          ctx.fillStyle = i % 2 === 0 ? '#c084fc' : '#6366f1';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, (portal.w / 2) * (i / 3) + Math.sin(portal.anim) * 2, (portal.h / 2) * (i / 3), portal.anim * (i % 2 === 0 ? 1 : -1), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Label
+        ctx.shadowBlur = 0;
+        ctx.font = 'bold 12px Prompt';
+        ctx.fillStyle = '#e9d5ff';
+        ctx.textAlign = 'center';
+        ctx.fillText("ประตูมิติเปิดแล้ว!", 0, -portal.h / 2 - 10);
+      } else {
+        // Dormant Portal Arch
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, portal.w / 2, portal.h / 2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+        ctx.fill();
+
+        ctx.font = 'bold 11px Prompt';
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'center';
+        ctx.fillText(`สะสมคริสตัล (${collectedCount}/${totalCrystalsInLevel})`, 0, -portal.h / 2 - 8);
+      }
+
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= p.decay;
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function createSparkles(x, y, color = '#38bdf8', count = 12) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 4;
+        particles.push({
+          x: x,
+          y: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 2 + Math.random() * 3,
+          color: color,
+          alpha: 1,
+          decay: 0.02 + Math.random() * 0.03
+        });
+      }
+    }
+
+    function updatePhysics() {
+      if (currentState !== STATE.PLAYING) return;
+
+      // Player Movement Horizontal
+      if (keys.left) {
+        player.vx = -player.speed;
+        player.facing = 'left';
+      } else if (keys.right) {
+        player.vx = player.speed;
+        player.facing = 'right';
+      } else {
+        player.vx *= 0.7; // friction
+      }
+
+      // Player Jump
+      if (keys.jump && player.grounded) {
+        player.vy = player.jumpForce;
+        player.grounded = false;
+        player.squish = 1.3;
+        sound.playJump();
+      }
+
+      // Apply Gravity
+      player.vy += GRAVITY;
+
+      // Apply velocity
+      player.x += player.vx;
+      player.y += player.vy;
+
+      // Squish dampening
+      player.squish += (1 - player.squish) * 0.15;
+
+      // Invulnerability Countdown
+      if (player.invulnerable > 0) player.invulnerable--;
+
+      // Boundary collisions
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.w > CANVAS_W) player.x = CANVAS_W - player.w;
+
+      // Platform Collisions
+      player.grounded = false;
+      platforms.forEach(p => {
+        // Simple AABB Collision
+        if (
+          player.x + player.w > p.x &&
+          player.x < p.x + p.w &&
+          player.y + player.h >= p.y &&
+          player.y + player.h <= p.y + p.h + player.vy &&
+          player.vy >= 0
+        ) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+        }
+      });
+
+      // Bottom pit safety fallback
+      if (player.y + player.h > 460) {
+        player.y = 460 - player.h;
+        player.vy = 0;
+        player.grounded = true;
+      }
+
+      // Slime Physics & Collisions
+      slimes.forEach(s => {
+        if (!s.alive) return;
+        s.x += s.vx;
+        if (s.x <= s.minX || s.x + s.w >= s.maxX) s.vx *= -1;
+
+        // Red ambient aura particles around glowing slimes
+        if (Math.random() < 0.25) {
+          particles.push({
+            x: s.x + Math.random() * s.w,
+            y: s.y + Math.random() * s.h,
+            vx: (Math.random() - 0.5) * 1.2,
+            vy: -Math.random() * 1.5,
+            size: 2 + Math.random() * 2,
+            color: '#ef4444',
+            alpha: 0.8,
+            decay: 0.04
+          });
+        }
+
+        // Player vs Slime collision
+        if (
+          player.x + player.w > s.x &&
+          player.x < s.x + s.w &&
+          player.y + player.h > s.y &&
+          player.y < s.y + s.h
+        ) {
+          // Stomp on top
+          if (player.vy > 0 && player.y + player.h - player.vy <= s.y + 10) {
+            s.alive = false;
+            player.vy = -8; // Bounce off slime
+            score += 50;
+            sound.playStomp();
+            createSparkles(s.x + s.w / 2, s.y + s.h / 2, '#ef4444', 15);
+            showToast("+50 ปราบศัตรูเรืองแสง!");
+            updateHUD();
+          } else if (player.invulnerable <= 0) {
+            // Player Hurt
+            player.hearts--;
+            player.invulnerable = 60; // 1 sec iframe
+            player.vy = -6;
+            player.vx = player.facing === 'right' ? -5 : 5;
+            sound.playHurt();
+            updateHUD();
+            showToast("โอ๊ย! ชนศัตรูเรืองแสงสีแดง", "rose");
+
+            if (player.hearts <= 0) {
+              handleGameOver();
+            }
+          }
+        }
+      });
+
+      // Crystal Pickup Collision -> Triggers Quiz Overlay
+      crystals.forEach((c) => {
+        if (c.collected) return;
+        if (
+          player.x + player.w > c.x &&
+          player.x < c.x + c.w &&
+          player.y + player.h > c.y &&
+          player.y < c.y + c.h
+        ) {
+          // Trigger Quiz!
+          c.collected = true;
+          activeCrystalRef = c;
+          sound.playCollect();
+          createSparkles(c.x + c.w / 2, c.y + c.h / 2, '#38bdf8', 16);
+          openQuiz(c.wordData);
+        }
+      });
+
+      // Portal Goal Collision
+      if (
+        portal.active &&
+        player.x + player.w > portal.x &&
+        player.x < portal.x + portal.w &&
+        player.y + player.h > portal.y &&
+        player.y < portal.y + portal.h
+      ) {
+        handleLevelComplete();
+      }
+    }
+
+    // Quiz Mechanics
+    function openQuiz(wordObj) {
+      currentState = STATE.QUIZ;
+      const quizScreen = document.getElementById('quizScreen');
+      const quizPrompt = document.getElementById('quizPrompt');
+      const quizHint = document.getElementById('quizHint');
+      const quizCount = document.getElementById('quizCount');
+      const choicesContainer = document.getElementById('choices');
+
+      quizPrompt.textContent = wordObj.word;
+      quizHint.textContent = `คำใบ้: ${wordObj.hint}`;
+      quizCount.textContent = `คำที่ ${collectedCount + 1} / ${totalCrystalsInLevel}`;
+
+      // Shuffle choices
+      const shuffled = [...wordObj.choices].sort(() => Math.random() - 0.5);
+
+      choicesContainer.innerHTML = '';
+      shuffled.forEach((choiceText) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full py-3.5 px-4 bg-slate-800 hover:bg-slate-700 active:bg-cyan-600 border border-slate-700 hover:border-cyan-500/50 rounded-2xl text-slate-100 font-bold text-base transition shadow-md flex items-center justify-between group';
+        btn.innerHTML = `
+          <span>${choiceText}</span>
+          <span class="w-6 h-6 rounded-full bg-slate-700 group-hover:bg-cyan-500 text-xs flex items-center justify-center text-slate-300 group-hover:text-white transition">✓</span>
+        `;
+        btn.onclick = () => checkQuizAnswer(choiceText, wordObj.translation);
+        choicesContainer.appendChild(btn);
+      });
+
+      quizScreen.classList.remove('hidden');
+
+      // Auto-speak word on quiz open
+      setTimeout(() => sound.speak(wordObj.word), 200);
+    }
+
+    function checkQuizAnswer(selected, correct) {
+      quizTotalAnswered++;
+      const quizScreen = document.getElementById('quizScreen');
+      quizScreen.classList.add('hidden');
+
+      if (selected === correct) {
+        quizAnsweredCorrectly++;
+        collectedCount++;
+        score += 100;
+        sound.playCorrect();
+        showToast("ถูกต้อง! +100 คะแนน 🎉", "emerald");
+      } else {
+        sound.playWrong();
+        showToast(`พยายามอีกนิด! คำแปลคือ "${correct}"`, "amber");
+      }
+
+      updateHUD();
+      currentState = STATE.PLAYING;
+    }
+
+    // UI Updates & Toast Notifications
+    function updateHUD() {
+      document.getElementById('hudLevel').textContent = currentLevel;
+      document.getElementById('hudScore').textContent = score;
+
+      // Render Hearts
+      const heartsContainer = document.getElementById('hearts');
+      heartsContainer.innerHTML = '';
+      for (let i = 0; i < player.maxHearts; i++) {
+        const heartSVG = document.createElement('span');
+        heartSVG.className = i < player.hearts ? 'text-rose-500' : 'text-slate-600';
+        heartSVG.innerHTML = `
+          <svg class="w-5 h-5 fill-current inline" viewBox="0 0 24 24">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        `;
+        heartsContainer.appendChild(heartSVG);
+      }
+
+      // Vocab Progress Bar
+      const pct = Math.min(100, Math.round((collectedCount / totalCrystalsInLevel) * 100));
+      document.getElementById('progressFill').style.width = `${pct}%`;
+      document.getElementById('progressText').textContent = `${collectedCount} / ${totalCrystalsInLevel} คำ`;
+    }
+
+    function showToast(text, color = "cyan") {
+      const toast = document.getElementById('toast');
+      toast.textContent = text;
+      toast.className = `absolute top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-6 py-2.5 rounded-full bg-slate-900/90 border shadow-2xl text-center text-sm font-extrabold text-white toast-anim ${
+        color === 'rose' ? 'border-rose-500/80 text-rose-300' :
+        color === 'emerald' ? 'border-emerald-500/80 text-emerald-300' :
+        color === 'amber' ? 'border-amber-500/80 text-amber-300' : 'border-cyan-500/80 text-cyan-300'
+      }`;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 1800);
+    }
+
+    // Timer Logic
+    function startTimer() {
+      clearInterval(timerInterval);
+      timeElapsed = 0;
+      timerInterval = setInterval(() => {
+        if (currentState === STATE.PLAYING) {
+          timeElapsed++;
+          const mins = Math.floor(timeElapsed / 60);
+          const secs = timeElapsed % 60;
+          document.getElementById('hudTime').textContent = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        }
+      }, 1000);
+    }
+
+    // Level Finish & Victory
+    function handleLevelComplete() {
+      currentState = STATE.VICTORY;
+      sound.playVictory();
+
+      // Calculate Stars (Based on Accuracy & Health)
+      const accuracy = quizTotalAnswered > 0 ? Math.round((quizAnsweredCorrectly / quizTotalAnswered) * 100) : 100;
+      let stars = 1;
+      if (accuracy >= 70) stars = 2;
+      if (accuracy >= 90 && player.hearts >= 2) stars = 3;
+
+      // Save Level Stars Progress
+      levelProgressData[currentLevel] = Math.max(levelProgressData[currentLevel] || 0, stars);
+      try {
+        localStorage.setItem('word_quest_data', JSON.stringify(levelProgressData));
+      } catch(e) {}
+
+      // Result UI Updates
+      document.getElementById('resScore').textContent = score;
+      document.getElementById('resTime').textContent = document.getElementById('hudTime').textContent;
+      document.getElementById('resAccuracy').textContent = `${accuracy}%`;
+
+      // Stars HTML
+      const starsContainer = document.getElementById('resultStars');
+      starsContainer.innerHTML = '';
+      for (let i = 1; i <= 3; i++) {
+        starsContainer.innerHTML += `<span class="${i <= stars ? 'text-amber-400 drop-shadow-md' : 'text-slate-700'}">★</span>`;
+      }
+
+      // Review Vocab List
+      const reviewUl = document.getElementById('resultReview');
+      reviewUl.innerHTML = '';
+      VOCAB_DATABASE[currentLevel].words.forEach((w) => {
+        const li = document.createElement('li');
+        li.className = 'bg-slate-800/80 border border-slate-700/80 p-2.5 rounded-xl flex items-center justify-between';
+        li.innerHTML = `
+          <div>
+            <span class="font-bold text-amber-300 text-sm">${w.word}</span>
+            <span class="text-slate-400 ml-2">(${w.translation})</span>
+          </div>
+          <button type="button" class="px-2 py-1 bg-cyan-900/60 text-cyan-300 border border-cyan-700/50 rounded-lg text-xs font-semibold hover:bg-cyan-800 transition" onclick="sound.speak('${w.word}')">
+            🔊 ฟังเสียง
+          </button>
+        `;
+        reviewUl.appendChild(li);
+      });
+
+      document.getElementById('resultScreen').classList.remove('hidden');
+      renderLevelMenu();
+    }
+
+    function handleGameOver() {
+      currentState = STATE.GAMEOVER;
+      sound.playWrong();
+      showToast("พลังชีวิตหมดแล้ว! ลองใหม่อีกครั้งนะ", "rose");
+      setTimeout(() => {
+        startLevel(currentLevel);
+      }, 1500);
+    }
+
+    function renderLevelMenu() {
+      const levelListEl = document.getElementById('levelList');
+      levelListEl.innerHTML = '';
+
+      Object.keys(VOCAB_DATABASE).forEach((lvlKey) => {
+        const lvl = parseInt(lvlKey);
+        const stars = levelProgressData[lvl] || 0;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `p-3.5 rounded-2xl border transition flex flex-col items-center justify-center text-center shadow-lg transform active:scale-95 ${
+          lvl === currentLevel
+            ? 'bg-gradient-to-b from-cyan-600 to-blue-700 border-cyan-400 text-white font-bold'
+            : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 font-semibold'
+        }`;
+        btn.innerHTML = `
+          <span class="text-xs text-cyan-300 font-bold mb-0.5">ด่าน ${lvl}</span>
+          <span class="text-xs text-slate-300 truncate w-full">${VOCAB_DATABASE[lvl].title}</span>
+          <div class="text-amber-400 text-xs mt-1">
+            ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}
+          </div>
+        `;
+        btn.onclick = () => startLevel(lvl);
+        levelListEl.appendChild(btn);
+      });
+    }
+
+    function startLevel(lvlNum) {
+      currentLevel = lvlNum;
+      score = 0;
+      generateLevel(currentLevel);
+
+      // Hide all overlays
+      document.getElementById('menuScreen').classList.add('hidden');
+      document.getElementById('quizScreen').classList.add('hidden');
+      document.getElementById('pauseScreen').classList.add('hidden');
+      document.getElementById('resultScreen').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+
+      // Check Touch
+      if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+        document.getElementById('touchControls').classList.remove('hidden');
+      }
+
+      currentState = STATE.PLAYING;
+      startTimer();
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+      // 1. Render Background
+      drawBackground();
+
+      // 2. Render World Objects
+      drawPlatforms();
+      drawCrystals();
+      drawSlimes();
+      drawBoss();
+      drawPortal();
+
+      // 3. Render Player & Particles
+      drawPlayer();
+      drawParticles();
+
+      // 4. Update Game Physics
+      updatePhysics();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Keyboard Event Listeners
+    window.addEventListener('keydown', (e) => {
+      if (currentState === STATE.PLAYING) {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') {
+          keys.jump = true;
+          e.preventDefault();
+        }
+        if (e.key === 'Escape') togglePause();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') keys.jump = false;
+    });
+
+    // Mobile Touch Controls
+    function bindTouchBtn(btnId, keyName) {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        keys[keyName] = true;
+      });
+      btn.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        keys[keyName] = false;
+      });
+    }
+    bindTouchBtn('btnLeft', 'left');
+    bindTouchBtn('btnRight', 'right');
+    bindTouchBtn('btnJump', 'jump');
+
+    // UI Buttons Action Listeners
+    function togglePause() {
+      if (currentState === STATE.PLAYING) {
+        currentState = STATE.PAUSED;
+        document.getElementById('pauseScreen').classList.remove('hidden');
+      } else if (currentState === STATE.PAUSED) {
+        currentState = STATE.PLAYING;
+        document.getElementById('pauseScreen').classList.add('hidden');
+      }
+    }
+
+    document.getElementById('pauseBtn').onclick = togglePause;
+    document.getElementById('resumeBtn').onclick = togglePause;
+
+    document.getElementById('soundBtn').onclick = () => {
+      sound.enabled = !sound.enabled;
+      document.getElementById('soundIconOn').classList.toggle('hidden', !sound.enabled);
+      document.getElementById('soundIconOff').classList.toggle('hidden', sound.enabled);
+    };
+
+    document.getElementById('speakBtn').onclick = () => {
+      const word = document.getElementById('quizPrompt').textContent;
+      sound.speak(word);
+    };
+
+    document.getElementById('retryBtn').onclick = () => startLevel(currentLevel);
+    document.getElementById('nextBtn').onclick = () => {
+      const nextLvl = currentLevel < 6 ? currentLevel + 1 : 1;
+      startLevel(nextLvl);
+    };
+
+    document.getElementById('quitBtn').onclick = document.getElementById('menuBtn').onclick = () => {
+      currentState = STATE.MENU;
+      clearInterval(timerInterval);
+      document.getElementById('hud').classList.add('hidden');
+      document.getElementById('pauseScreen').classList.add('hidden');
+      document.getElementById('resultScreen').classList.add('hidden');
+      document.getElementById('menuScreen').classList.remove('hidden');
+      renderLevelMenu();
+    };
+
+    // Orientation Check
+    function checkOrientation() {
+      const rotateOverlay = document.getElementById('rotateOverlay');
+      if (window.innerHeight > window.innerWidth && window.innerWidth < 768) {
+        rotateOverlay.classList.remove('hidden');
+      } else {
+        rotateOverlay.classList.add('hidden');
+      }
+    }
+    window.addEventListener('resize', checkOrientation);
+
+    // Initialization on window load
+    window.onload = function () {
+      renderLevelMenu();
+      checkOrientation();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
